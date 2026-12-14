@@ -1,0 +1,8 @@
+{
+  "name": "LE FLOU AI — leflouai.com",
+  "description": "LE FLOU AI (leflouai.com) — Next-generation multimodal AI assistant featuring real-time conversational intelligence, file analysis, 8K image generation, presentation studio, and live web search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
