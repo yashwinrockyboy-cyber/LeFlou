@@ -939,7 +939,7 @@ async function searchDuckDuckGoImageDataUrl(
   return null;
 }
 
-// High-Accuracy Bing /images/search JSON Card Engine (35 full-res candidates per query, zero bot challenges, Strict SafeSearch)
+// High-Accuracy Bing /images/search Photorealistic HD Engine (native large+photo+aspect filters, 35 scored candidates, Strict SafeSearch)
 async function searchBingExactMatchImageDataUrl(
   query: string,
   aspectRatio = '1:1',
@@ -952,7 +952,7 @@ async function searchBingExactMatchImageDataUrl(
 
   const stopWords = new Set([
     'the', 'a', 'an', 'in', 'on', 'at', 'of', 'for', 'with', 'and', 'or', 'to', 'by', 'from',
-    'photo', 'image', 'picture', 'pic', 'art', 'ai', 'digital', 'hd', '4k', '8k', 'real',
+    'photo', 'image', 'picture', 'pic', 'art', 'ai', 'digital', 'hd', '4k', '8k', 'real', 'realistic',
   ]);
   const promptKeywords = primaryQuery
     .toLowerCase()
@@ -960,38 +960,67 @@ async function searchBingExactMatchImageDataUrl(
     .split(/\s+/)
     .filter((w) => w.length >= 2 && !stopWords.has(w));
 
+  const userAskedNonPhoto = /\b(anime|manga|cartoon|comic|sketch|drawing|watercolor|oil painting|pixel art|chibi|vector|logo|icon|illustration|3d render|fantasy painting)\b/i.test(
+    primaryQuery
+  );
+  const wantsPhotorealism =
+    !userAskedNonPhoto &&
+    (generationMode === 'real' ||
+      ['photorealistic', 'vintage-film', 'aesthetic-editorial', 'tokyo-noir'].includes(style));
+
   const styleTagMap: Record<string, string> = {
     'photorealistic': '',
-    'cyberpunk': 'cyberpunk neon',
-    'tokyo-noir': 'neon night cinematic',
-    'vintage-film': '35mm vintage film',
+    'cyberpunk': 'cyberpunk neon cinematic',
+    'tokyo-noir': 'night neon rain photography',
+    'vintage-film': '35mm film photography',
     'aesthetic-editorial': 'editorial photography',
-    'anime': 'anime art',
-    'oil-painting': 'oil painting',
-    'surreal': 'surreal fantasy art',
+    'anime': 'anime film artwork',
+    'oil-painting': 'fine art oil painting',
+    'surreal': 'surreal cinematic art',
   };
   const explicitStyleTag = styleTagMap[style] || '';
 
+  const lowQualityOrClipartDomains = [
+    'craiyon.com',
+    'pngwing.',
+    'cleanpng.',
+    'kindpng.',
+    'kisspng.',
+    'vhv.rs',
+    'pngitem.',
+    'pngtree.',
+    'stickpng.',
+    'clipart',
+    'coloring',
+    'free-vector',
+    'premium-vector',
+    'twitter_card_120x120',
+    '120x120',
+    '150x150',
+  ];
+
   const cleanSourceBonusDomains = [
-    'seaart.ai',
-    'civitai.com',
-    'artstation.com',
     'unsplash.com',
     'pexels.com',
     'pixabay.com',
+    'images.pexels.com',
+    'images.unsplash.com',
     'bbci.co.uk',
     'sportskeeda.com',
     'espn',
     'wikimedia.org',
     'staticflickr.com',
+    'artstation.com',
+    'wallhaven',
+    'seaart.ai',
+    'civitai.com',
     'redd.it',
     'pinimg.com',
-    'nightcafe',
-    'midjourney',
-    'craiyon.com',
-    'deviantart',
-    'wallhaven',
-    'img.freepik.com',
+    'pxfuel.com',
+    'wallpaperflare.com',
+    'peakpx.com',
+    'img.freepik.com/premium-photo',
+    'img.freepik.com/free-photo',
   ];
 
   const ua =
@@ -1003,26 +1032,34 @@ async function searchBingExactMatchImageDataUrl(
       const base = turl.replace(/&[whc]=\d+/gi, '').replace(/&rs=\d+/gi, '');
       const dims =
         aspectRatio === '16:9'
-          ? '&w=1280&h=720&c=7&rs=1&p=0'
+          ? '&w=1600&h=900&c=7&rs=1&p=0&dpr=2'
           : aspectRatio === '9:16'
-          ? '&w=720&h=1280&c=7&rs=1&p=0'
+          ? '&w=900&h=1600&c=7&rs=1&p=0&dpr=2'
           : aspectRatio === '4:3'
-          ? '&w=1200&h=900&c=7&rs=1&p=0'
+          ? '&w=1440&h=1080&c=7&rs=1&p=0&dpr=2'
           : aspectRatio === '3:4'
-          ? '&w=900&h=1200&c=7&rs=1&p=0'
-          : '&w=1080&h=1080&c=7&rs=1&p=0';
+          ? '&w=1080&h=1440&c=7&rs=1&p=0&dpr=2'
+          : '&w=1280&h=1280&c=7&rs=1&p=0&dpr=2';
       return `${base}${dims}`;
     }
     return turl;
   };
 
-  const runBingQuery = async (searchPhrase: string): Promise<string | null> => {
+  const aspectFilterToken =
+    aspectRatio === '16:9' || aspectRatio === '4:3'
+      ? '+filterui:aspect-wide'
+      : aspectRatio === '9:16' || aspectRatio === '3:4'
+      ? '+filterui:aspect-tall'
+      : '+filterui:aspect-square';
+
+  const runBingQuery = async (searchPhrase: string, qftFilter: string): Promise<string | null> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4800);
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
+      const qftParam = qftFilter ? `&qft=${encodeURIComponent(qftFilter)}&form=IRFLTR` : '&form=HDRSC3';
       const searchUrl = `https://www.bing.com/images/search?q=${encodeURIComponent(
         searchPhrase
-      )}&form=HDRSC3&first=1&safeSearch=Strict&adlt=strict`;
+      )}${qftParam}&first=1&safeSearch=Strict&adlt=strict`;
       const res = await fetch(searchUrl, {
         signal: controller.signal,
         headers: {
@@ -1078,7 +1115,10 @@ async function searchBingExactMatchImageDataUrl(
             continue;
           }
 
-          // Skip obvious non-photo diagrams/flags unless the user explicitly asked for them
+          if (wantsPhotorealism && lowQualityOrClipartDomains.some((bad) => combinedMeta.includes(bad))) {
+            continue;
+          }
+
           const qLower = searchPhrase.toLowerCase();
           if (
             ['flag_of', 'coat_of_arms', 'locator_map', 'diagram', 'chart', 'periodic_table', 'passport'].some(
@@ -1090,35 +1130,39 @@ async function searchBingExactMatchImageDataUrl(
 
           const isWatermarked = WATERMARK_AND_STOCK_DOMAINS.some((wm) => combinedMeta.includes(wm));
 
-          let score = Math.max(0, 22 - idx * 0.55);
+          let score = Math.max(0, 24 - idx * 0.55);
 
           // Strong exact keyword matching against EVERY word of the user's prompt
           let matchedKwCount = 0;
           for (const kw of promptKeywords) {
             if (combinedMeta.includes(kw)) {
-              score += 42;
+              score += 44;
               matchedKwCount++;
             }
           }
           if (promptKeywords.length > 0) {
             const matchRatio = matchedKwCount / promptKeywords.length;
-            if (matchRatio === 1) score += 65;
-            else if (matchRatio >= 0.75) score += 32;
-            else if (matchRatio < 0.35 && promptKeywords.length >= 3) score -= 25;
+            if (matchRatio === 1) score += 68;
+            else if (matchRatio >= 0.75) score += 34;
+            else if (matchRatio < 0.35 && promptKeywords.length >= 3) score -= 28;
           }
 
-          // Prefer clean unwatermarked sources strongly; heavily demote watermarked stock agencies
+          // Strongly reward realistic HD photographic sources and demote watermarked/cartoon results
           if (isWatermarked) {
-            score -= 130;
+            score -= 140;
           } else if (cleanSourceBonusDomains.some((dom) => combinedMeta.includes(dom))) {
-            score += 20;
+            score += 26;
           }
 
-          // Mode preference subtle boost
-          if (generationMode === 'ai' && /\b(ai|render|illustration|art|digital|midjourney|fantasy|3d)\b/i.test(combinedMeta)) {
-            score += 10;
-          } else if (generationMode === 'real' && /\b(photo|photography|match|stadium|portrait|camera|news|live)\b/i.test(combinedMeta)) {
-            score += 10;
+          if (wantsPhotorealism) {
+            if (/\b(cartoon|vector|clipart|coloring|doodle|sticker|meme|comic|chibi)\b/i.test(combinedMeta)) {
+              score -= 75;
+            }
+            if (/\b(photo|photography|dslr|4k|8k|hd|wallpaper|cinematic|portrait|realistic|raw|camera)\b/i.test(combinedMeta)) {
+              score += 18;
+            }
+          } else if (generationMode === 'ai' && /\b(ai|render|illustration|art|digital|midjourney|fantasy|anime|painting)\b/i.test(combinedMeta)) {
+            score += 14;
           }
 
           scored.push({ murl, turl, title, score, isWatermarked });
@@ -1136,22 +1180,30 @@ async function searchBingExactMatchImageDataUrl(
 
       const unseen = workingPool.filter((c) => !isUrlRecentlyServed(c.murl || c.turl));
       const pool = unseen.length > 0 ? unseen : workingPool;
-      const topChoices = pool.slice(0, Math.min(pool.length, 6));
+      const topChoices = pool.slice(0, Math.min(pool.length, 8));
 
-      // Pick the #1 highest-scoring exact match first; rotate only when explicitly generating variations / 4x grid
+      // Pick the #1 highest-scoring exact match first; rotate smoothly on Regenerate / 4x Grid
       const startIdx =
         variationOffset > 0 && topChoices.length > 1
-          ? variationOffset % Math.min(topChoices.length, 4)
+          ? variationOffset % Math.min(topChoices.length, 6)
           : 0;
       const ordered = [...topChoices.slice(startIdx), ...topChoices.slice(0, startIdx)];
 
-      for (const candidate of ordered.slice(0, 5)) {
+      let bestFallback: { dataUrl: string; rawUrl: string } | null = null;
+
+      for (const candidate of ordered.slice(0, 6)) {
         if (candidate.murl) {
           try {
-            const fullRes = await fetchImageStrictForRace(candidate.murl, 3000);
-            if (fullRes && fullRes.length > 16000) {
-              recordServedImageUrl(candidate.murl);
-              return fullRes;
+            const fullRes = await fetchImageStrictForRace(candidate.murl, 3200);
+            if (fullRes) {
+              // Crisp HD photographic files are typically >= 42KB (~56,000 base64 chars)
+              if (fullRes.length >= 52000) {
+                recordServedImageUrl(candidate.murl);
+                return fullRes;
+              }
+              if (fullRes.length >= 18000 && (!bestFallback || fullRes.length > bestFallback.dataUrl.length)) {
+                bestFallback = { dataUrl: fullRes, rawUrl: candidate.murl };
+              }
             }
           } catch {
             // Try crisp upgraded Bing CDN fallback below if origin blocks hotlink
@@ -1161,14 +1213,18 @@ async function searchBingExactMatchImageDataUrl(
           try {
             const crispThumb = upgradeBingThumbUrl(candidate.turl);
             const thumbRes = await fetchImageStrictForRace(crispThumb, 2200);
-            if (thumbRes) {
-              recordServedImageUrl(candidate.murl || candidate.turl);
-              return thumbRes;
+            if (thumbRes && (!bestFallback || thumbRes.length > bestFallback.dataUrl.length)) {
+              bestFallback = { dataUrl: thumbRes, rawUrl: candidate.murl || candidate.turl };
             }
           } catch {
             // try next top exact match
           }
         }
+      }
+
+      if (bestFallback) {
+        recordServedImageUrl(bestFallback.rawUrl);
+        return bestFallback.dataUrl;
       }
     } catch {
       clearTimeout(timer);
@@ -1176,19 +1232,32 @@ async function searchBingExactMatchImageDataUrl(
     return null;
   };
 
-  // 1. If the user explicitly chose a non-default art style, try exact prompt + style first
+  const baseQft = wantsPhotorealism
+    ? '+filterui:imagesize-large+filterui:photo-photo'
+    : '+filterui:imagesize-large';
+
+  // 1. If the user explicitly chose a non-default art style, try exact prompt + style with large HD filter
   if (explicitStyleTag) {
-    const styledRes = await runBingQuery(`${primaryQuery} ${explicitStyleTag}`);
+    const styledRes = await runBingQuery(`${primaryQuery} ${explicitStyleTag}`, `${baseQft}${aspectFilterToken}`);
     if (styledRes) return styledRes;
+    const styledRelaxed = await runBingQuery(`${primaryQuery} ${explicitStyleTag}`, baseQft);
+    if (styledRelaxed) return styledRelaxed;
   }
 
-  // 2. Always try the exact user prompt directly (preserves every word of what they asked!)
-  const directRes = await runBingQuery(primaryQuery);
+  // 2. Primary photorealistic HD pass: exact user prompt + Large + Photo + Matching Aspect Ratio
+  const exactAspectHd = await runBingQuery(primaryQuery, `${baseQft}${aspectFilterToken}`);
+  if (exactAspectHd) return exactAspectHd;
+
+  // 3. Relax aspect filter while keeping Large + Photo HD quality
+  const exactLargeHd = await runBingQuery(primaryQuery, baseQft);
+  if (exactLargeHd) return exactLargeHd;
+
+  // 4. Broad safety net without qft filter for rare/surreal exact scenes
+  const directRes = await runBingQuery(primaryQuery, '');
   if (directRes) return directRes;
 
-  // 3. Fallback to concise core subject if the prompt was very long
   if (shortQuery && shortQuery !== primaryQuery) {
-    return await runBingQuery(shortQuery);
+    return await runBingQuery(shortQuery, baseQft);
   }
 
   return null;
@@ -1664,17 +1733,18 @@ async function resolveServerHighResImage(
 
   const lowerSub = cleanSubject.toLowerCase();
 
-  let styleModifier = 'Ultra-detailed 8k visual art, crisp cinematic lighting, rich depth, high resolution';
+  let styleModifier =
+    'Hyper-realistic editorial photograph shot on Hasselblad X2D 50mm f/2, authentic natural skin and surface textures, physically accurate lighting and reflections, natural optical bokeh, subtle Kodak film grain, zero plastic CGI sheen, ultra-sharp 8k clarity';
   if (style === 'anime' || lowerSub.includes('anime') || lowerSub.includes('manga')) {
-    styleModifier = 'Makoto Shinkai anime masterpiece, luminous colors, crisp cel-shaded digital illustration';
+    styleModifier = 'Makoto Shinkai theatrical anime film still, luminous atmospheric clouds, painterly hand-crafted lighting, crisp 8k illustration';
   } else if (style === 'cyberpunk' || lowerSub.includes('cyberpunk')) {
-    styleModifier = 'Cyberpunk neon artwork, volumetric reflections, futuristic sci-fi 8k render';
+    styleModifier = 'Photorealistic cyberpunk rain-soaked cityscape, physically accurate neon reflections on wet asphalt, anamorphic 35mm cinema lens, rich shadow detail';
   } else if (style === 'tokyo-noir') {
-    styleModifier = 'Rain-soaked neon noir art, moody atmospheric reflections, cinematic contrast';
+    styleModifier = 'Rain-slicked nocturnal street photography in Tokyo, moody sodium and neon reflections, Leica SL2 35mm f/1.4, authentic cinematic contrast';
   } else if (style === 'vintage-film') {
-    styleModifier = 'Warm 35mm analog film aesthetic, soft golden hour lighting, fine film texture';
+    styleModifier = 'Authentic Kodak Portra 400 35mm analog film photograph, warm golden hour sunlight, organic fine film grain, natural documentary realism';
   } else if (style === 'aesthetic-editorial') {
-    styleModifier = 'Luxury high-fashion editorial photography, sculpted studio rim lighting';
+    styleModifier = 'High-fashion editorial studio photograph, Phase One medium format, sculpted natural window key light, crisp authentic textures, minimalist luxury';
   } else if (
     style === 'oil-painting' ||
     lowerSub.includes('oil painting') ||
@@ -1682,9 +1752,9 @@ async function resolveServerHighResImage(
     lowerSub.includes('drawing') ||
     lowerSub.includes('sketch')
   ) {
-    styleModifier = 'Fine art oil painting on museum canvas, expressive impasto brushstrokes, dramatic chiaroscuro';
+    styleModifier = 'Museum-grade fine art oil painting on linen canvas, rich impasto brushwork, dramatic Rembrandt chiaroscuro lighting';
   } else if (style === 'surreal') {
-    styleModifier = 'Surreal fantasy concept art, ethereal bioluminescent glow, imaginative dreamscape';
+    styleModifier = 'Photorealistic surrealist cinema frame, tangible lifelike textures in an imaginative dreamscape, IMAX 70mm optical depth';
   }
 
   serverImageGenerationCounter = (serverImageGenerationCounter + 1) % 997;
@@ -1774,11 +1844,18 @@ async function resolveServerHighResImage(
     }
   }
 
-  // --- STAGE 2: High-Resolution Exact-Match AI Art & Real Photo Engine ---
+  // --- STAGE 2: High-Resolution Photorealistic Exact-Match Engine ---
   const offset = serverImageGenerationCounter;
+  const smartVariationOffset = getNextQueryOffset(`${cleanSubject}::${style}::${validAspect}`);
 
-  // Priority 1: Bing Exact-Match JSON Card HD Engine (scores all 35 candidates against EVERY word of the user's prompt)
-  const bingExactUrl = await searchBingExactMatchImageDataUrl(cleanSubject, validAspect, 0, style, generationMode);
+  // Priority 1: Bing Exact-Match Photorealistic HD Engine (native Large + Photo + Aspect filters, 35 scored candidates)
+  const bingExactUrl = await searchBingExactMatchImageDataUrl(
+    cleanSubject,
+    validAspect,
+    smartVariationOffset,
+    style,
+    generationMode
+  );
   if (bingExactUrl) {
     return {
       url: bingExactUrl,
