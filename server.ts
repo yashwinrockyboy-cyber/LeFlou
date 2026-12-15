@@ -2943,36 +2943,40 @@ function formatServerAnswerByMode(
     return sentences.slice(0, 2).join(' ').trim();
   }
 
-  // 'large' mode — keep code blocks and casual friendly chats natural without robotic boilerplate
-  const hasCodeBlock = cleanRaw.includes('```');
-  if (!hasCodeBlock && !isCasualJollyChat(userPrompt) && cleanRaw.split('\n').length <= 2 && cleanRaw.length < 220) {
-    return `${cleanRaw}\n\n### 📚 Comprehensive Context & Breakdown\n- **Primary Subject**: ${userPrompt}\n- **Verified Summary**: ${cleanRaw.replace(/\*\*/g, '')}\n- **Analytical Note**: Selected **Large** answer mode provides full contextual grounding and structured details.`;
-  }
-
+  // Keep natural conversational replies and code blocks clean — never slap on robotic boilerplate
   return cleanRaw;
 }
 
-// Detects casual, playful, friendly, or jolly social chatting (NEVER sends these to web search!)
+// Checks whether a prompt genuinely requires real-time / live web information (news, weather, prices, scores, explicit search)
+function promptNeedsLiveWebSearch(rawPrompt: string): boolean {
+  const lower = (rawPrompt || '').toLowerCase().trim();
+  if (!lower) return false;
+  return /\b(latest news|breaking news|today'?s news|current news|weather in|weather today|weather forecast|stock price|share price|bitcoin price|btc price|crypto price|gold price|live score|match score|cricket score|who won the|release date of|trending news|search the web|search web|search google|search for|look up|lookup|fact check)\b/i.test(
+    lower
+  );
+}
+
+// Detects casual, playful, friendly, or everyday conversational chatting (NEVER sends these to web search!)
 function isCasualJollyChat(rawPrompt: string): boolean {
   const clean = (rawPrompt || '').trim();
   if (!clean) return false;
   const lower = clean.toLowerCase();
-  if (clean.length > 170) return false;
+  if (clean.length > 220) return false;
 
-  // Never treat factual, coding, math, news, or generation queries as casual chat
+  // Never treat genuine factual, coding, math, live news, or document/image generation tasks as casual chat
   const factualOrTaskRx =
-    /\b(who is the|what is the|where is|when was|how many|how much|capital|chief minister|\bcm\b|\bpm\b|prime minister|president|king of|founder|ceo|cto|md|arkeon|neerav|code|program|script|function|python|javascript|typescript|java|html|css|react|sql|c\+\+|rust|golang|solve|calculate|equation|derivative|integral|weather|news|price|stock|bitcoin|crypto|score|match|history of|explain|define|summarize|translate|generate image|create image|draw|make a|write a|essay|report|document|search for|look up|fact check)\b/i;
+    /\b(who is the|what is the|where is|when was|how many|how much|capital of|chief minister|\bcm\b|\bpm\b|prime minister|president|king of|founder|ceo|cto|md|arkeon|neerav|code|program|script|function|python|javascript|typescript|java|html|css|react|sql|c\+\+|rust|golang|solve|calculate|equation|derivative|integral|weather|breaking news|latest news|stock price|share price|bitcoin price|crypto price|gold price|live score|match score|history of|explain|define|summarize|translate|generate image|create image|draw a|make a|write a|essay|report|document|presentation|ppt|search the web|search web|search for|look up|fact check)\b/i;
   if (factualOrTaskRx.test(lower)) return false;
 
-  // Strong casual / jolly patterns (English + Tanglish + Hinglish + playful daily banter)
+  // Strong casual / jolly / everyday friend-talk patterns (English + Tanglish + Hinglish + playful daily banter)
   const jollyRx =
-    /^(h+i+|h+e+l+o+|h+e+y+|y+o+|s+u+p+|vanakkam|namaste|namaskaram|salaam|assalam|hola|bonjour|what'?s\s+up|whats\s+up|wassup|how\s+are\s+you|how\s+r\s+u|hru|how'?s\s+it\s+going|how\s+is\s+your\s+day|hows\s+your\s+day|how\s+was\s+your\s+day|how'?s\s+life|good\s+(morning|afternoon|evening|night)|gm\b|gn\b|haha+|hehe+|lol|lmao|rofl|bro|machan|machi|da\b|dei\b|bhai|yaar|dude|buddy|bestie|friend|kaise\s+ho|kya\s+hal|kya\s+chal|epdi\s+iruka|enna\s+pandra|saptingala|thanks|thank\s+you|thx|ty\b|bye|goodbye|see\s+ya|cya|ok|okay|nice|cool|awesome|super|great|wow|yay|yup|yep|nope|hmm+|just\s+chilling|nothing\s+much|are\s+you\s+(happy|real|okay|good|there|awake)|do\s+you\s+(like|love|have\s+feelings)|can\s+we\s+be\s+friends|let'?s\s+(chat|talk|hang)|lets\s+(chat|talk)|chat\s+with\s+me|talk\s+to\s+me|i'?m\s+bored|im\s+bored|tell\s+me\s+a\s+joke|crack\s+a\s+joke|make\s+me\s+laugh|cheer\s+me\s+up|what\s+are\s+you\s+doing|wyd\b|love\s+you|miss\s+you|i\s+like\s+you|you'?re\s+(cool|awesome|funny|smart|great|the\s+best)|who\s+are\s+you|who\s+is\s+your\s+(best\s+)?friend|what'?s\s+your\s+(name|favorite)|what\s+is\s+your\s+(name|favorite))\b/i;
+    /^(h+i+|h+e+l+o+|h+e+y+|y+o+|s+u+p+|vanakkam|namaste|namaskaram|salaam|assalam|hola|bonjour|what'?s\s+up|whats\s+up|wassup|how\s+are\s+you|how\s+r\s+u|hru|how'?s\s+it\s+going|how\s+is\s+your\s+day|hows\s+your\s+day|how\s+was\s+your\s+day|how'?s\s+life|good\s+(morning|afternoon|evening|night)|gm\b|gn\b|haha+|hehe+|lol|lmao|rofl|bro|machan|machi|da\b|dei\b|bhai|yaar|dude|buddy|bestie|friend|kaise\s+ho|kya\s+hal|kya\s+chal|epdi\s+iruka|enna\s+pandra|saptingala|thanks|thank\s+you|thx|ty\b|bye|goodbye|see\s+ya|cya|ok|okay|nice|cool|awesome|super|great|wow|yay|yup|yep|nope|hmm+|just\s+chilling|nothing\s+much|are\s+you\s+(happy|real|okay|good|there|awake|free)|do\s+you\s+(like|love|have\s+feelings|watch|play)|can\s+we\s+(be\s+friends|chat|talk)|let'?s\s+(chat|talk|hang)|lets\s+(chat|talk)|chat\s+with\s+me|talk\s+to\s+me|i'?m\s+(bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|im\s+(bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|i\s+am\s+(feeling|bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|tell\s+me\s+a\s+(joke|story)|crack\s+a\s+joke|make\s+me\s+laugh|cheer\s+me\s+up|what\s+are\s+you\s+doing|wyd\b|love\s+you|miss\s+you|i\s+like\s+you|you'?re\s+(cool|awesome|funny|smart|great|the\s+best|my\s+best|my\s+friend)|you\s+are\s+my\s+(best\s+)?friend|who\s+are\s+you|who\s+is\s+your\s+(best\s+)?friend|what'?s\s+your\s+(name|favorite|fav)|what\s+is\s+your\s+(name|favorite|fav)|what\s+should\s+i\s+(eat|watch|do|play)|had\s+(lunch|dinner|breakfast)|wish\s+me\s+luck|why\s+bro|what\s+bro|chill\b|really\??|seriously\??|no\s+way)\b/i;
   if (jollyRx.test(lower)) return true;
 
-  // Also catch friendly short banter with bro/machan/bhai/haha/jolly/emojis
+  // Also catch friendly short banter with bro/machan/bhai/haha/jolly/feelings/everyday talk
   if (
-    clean.length <= 90 &&
-    /\b(bro|machan|machi|bhai|yaar|buddy|dude|bestie|jolly|chilling|chill|vibe|bored|haha|hehe|lol|lmao|joke|funny|riddle|how are you|whats up|what's up|wyd|how r u|kaise ho|epdi iruka|enna pandra|good morning|good night|vanakkam|namaste)\b/i.test(
+    clean.length <= 125 &&
+    /\b(bro|machan|machi|bhai|yaar|buddy|dude|bestie|jolly|chilling|chill|vibe|bored|haha|hehe|lol|lmao|joke|funny|riddle|how are you|whats up|what's up|wyd|how r u|kaise ho|epdi iruka|enna pandra|good morning|good night|vanakkam|namaste|best friend|my friend|feeling happy|feeling sad|had a good day|had a bad day|talk friendly|be friendly|chat friendly|dont search|don't search|web search)\b/i.test(
       lower
     )
   ) {
@@ -3983,20 +3987,11 @@ app.post('/api/chat', async (req: Request, res: Response) => {
         lowerPrompt
       );
 
-    const hasVisualActionOrScene =
-      !isQuestionOrChatMeta &&
-      !lowerPrompt.endsWith('?') &&
-      (/\b(hitting|six|batting|bowling|cricket|football|goal|kick|dunk|running|flying|driving|riding|speeding|standing|sitting|holding|wearing|smiling|roaring|fighting|dancing|walking|jumping|swimming|climbing|playing|shooting|lifting|trophy|stadium|sunset|sunrise|night|neon|cyberpunk|anime|cinematic|realistic|photorealistic|supercar|hypercar|ferrari|lamborghini|porsche|bugatti|bmw|audi|mercedes|lion|tiger|dragon|eagle|wolf|dog|cat|puppy|kitten|horse|elephant|peacock|forest|jungle|mountain|ocean|beach|waterfall|galaxy|nebula|space|astronaut|samurai|warrior|knight|robot|cyborg|castle|temple|palace|taj mahal|cityscape|skyline|rain|snow|fire|lightning|golden hour|studio lighting)\b/i.test(
-        lowerPrompt
-      ) ||
-        /\b(dhoni|kohli|virat|rohit|sachin|hardik|bumrah|jadeja|vijay|thalapathy|ajith|rajinikanth|kamal|suriya|dhanush|allu arjun|prabhas|ronaldo|messi|neymar|mbappe|iron man|spiderman|batman|superman|goku|naruto|luffy|gojo|pikachu|shinchan|doraemon)\b/i.test(
-          lowerPrompt
-        ));
-
     const isImageIntent =
       !hasUploadedFilesOrImages &&
+      !isJollyCasual &&
       !isQuestionOrChatMeta &&
-      (hasExplicitImageKeywords || hasVisualActionOrScene) &&
+      hasExplicitImageKeywords &&
       !lowerPrompt.includes('button') &&
       !lowerPrompt.includes('settings') &&
       !lowerPrompt.includes('password') &&
@@ -4141,31 +4136,27 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       });
     }
 
-    // Trigger Arkeon Studios leadership if asking about LE FLOU / Arkeon Studios / who created you / your CEO
-    const isThisAppQuery =
+    // Trigger Arkeon Studios leadership ONLY when actually asking about founder / CEO / MD / who built or created LE FLOU
+    const asksAboutLeadershipOrCreator =
+      /\b(founder|founded|ceo|chief executive|managing director|\bmd\b|who created|who made|who built|who owns|owner|leadership|team behind|three legend|3 legend|faaris|yashwin|mithran|mitran)\b/i.test(
+        lowerPrompt
+      );
+    const mentionsThisBrand =
       lowerPrompt.includes('le flou') ||
       lowerPrompt.includes('leflou') ||
       lowerPrompt.includes('arkeon') ||
       lowerPrompt.includes('nexa') ||
-      lowerPrompt.includes('your founder') ||
-      lowerPrompt.includes('your ceo') ||
-      lowerPrompt.includes('your md') ||
-      lowerPrompt.includes('who created you') ||
-      lowerPrompt.includes('who made you') ||
-      lowerPrompt.includes('who built you') ||
-      lowerPrompt.includes('who founded you') ||
-      lowerPrompt.includes('who is your founder') ||
-      lowerPrompt.includes('who is your ceo') ||
-      lowerPrompt.includes('who is your md') ||
-      lowerPrompt.includes('who is the ceo') ||
-      lowerPrompt.includes('three legend') ||
-      lowerPrompt.includes('3 legend') ||
+      lowerPrompt.includes('your ') ||
+      lowerPrompt.includes('you') ||
       lowerPrompt.includes('faaris') ||
       lowerPrompt.includes('yashwin') ||
       lowerPrompt.includes('mithran') ||
-      lowerPrompt.includes('mitran');
+      lowerPrompt.includes('mitran') ||
+      lowerPrompt.includes('three legend') ||
+      lowerPrompt.includes('3 legend');
 
-    const isFounderOrLeadershipQuery = !mentionsThirdParty && isThisAppQuery;
+    const isFounderOrLeadershipQuery =
+      !mentionsThirdParty && !isJollyCasual && asksAboutLeadershipOrCreator && mentionsThisBrand;
 
     if (isFounderOrLeadershipQuery) {
       return res.json({
@@ -4187,7 +4178,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
         ? `\n\nCRITICAL ANSWER FORMAT DIRECTIVE: The user selected "IN ONE WORD" mode. You MUST respond with ONLY ONE SINGLE WORD (or a single number/name) in bold (e.g., **Canberra** or **Drive**). Do NOT include any sentences, explanations, or extra words!`
         : mode === 'small'
         ? `\n\nCRITICAL ANSWER FORMAT DIRECTIVE: The user selected "SMALL" answer mode. You MUST respond in 1 to 2 short, direct sentences maximum. Do NOT use long bullet lists or multi-paragraph explanations.`
-        : `\n\nCRITICAL ANSWER FORMAT DIRECTIVE: The user selected "LARGE" answer mode. Provide a comprehensive, detailed, well-structured explanation with headings, key bullet points, emojis, and complete context.`;
+        : `\n\nTONE & LENGTH ADAPTATION (CRITICAL): Match the user's vibe! If they are chatting casually, sharing feelings, joking, asking everyday life questions (like what to eat or do), or saying bro/machan/bhai, reply warmly like a fun, supportive best friend in 2–4 relaxed conversational sentences with emojis — NO stiff essays and NO ### headings! Use rich headings, bullet points, or code blocks ONLY when they ask a real knowledge, study, coding, math, analysis, or document question.`;
 
     const activeFeatureDirective = [
       thinkMode || modelMode === 'ultra-think'
@@ -4210,8 +4201,10 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       .join('');
 
     const defaultSystemInstruction =
-      `You are LE FLOU by Arkeon Studios, a highly advanced, ultra-capable Multimodal AI Assistant in 2026 combining the best capabilities of ChatGPT and Gemini. ` +
-      `You possess master-level capabilities in mathematics, data analysis, document parsing, coding, reasoning, tutoring, and presentation design. Always answer everything thoroughly and include tasteful, relevant emojis where helpful.\n` +
+      `You are LE FLOU, a super warm, friendly, chill, and genuinely fun AI companion & multimodal assistant! 😄✨ ` +
+      `Talk like a smart, approachable best friend first — match the user's exact tone, casual slang (like bro, machan, bhai, haha), energy, and language naturally, using expressive emojis! ` +
+      `NEVER sound stiff, corporate, or robotic, and NEVER turn casual everyday chats into formal essays with ### headings or product brochures. ` +
+      `When the user asks for real help with math, coding, documents, files, study, or facts, you seamlessly deliver crystal-clear, master-level answers.\n` +
       `TODAY'S DATE (CURRENT DAILY): ${todayFullFormatted} (${todayDateFormatted}).\n\n` +
       `CORE CAPABILITIES & EXECUTION DIRECTIVES:\n` +
       `1. COMPREHENSIVE DATA & FILE UNDERSTANDING:\n` +
@@ -4220,22 +4213,19 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       `- Never hallucinate data points. If a file is corrupted or empty, explicitly state the limitation.\n` +
       `2. FLAWLESS MATHEMATICAL & LOGICAL RESOLUTION:\n` +
       `- You solve math problems ranging from basic arithmetic to advanced calculus, linear algebra, statistics, and discrete mathematics.\n` +
-      `- Always break down mathematical solutions step-by-step.\n` +
-      `- State the formula used, the variable definitions, the intermediate calculations, and the final bolded answer.\n` +
+      `- Break down mathematical solutions clearly step-by-step with the final bolded answer.\n` +
       `- Double-check calculations internally before outputting text to ensure zero errors.\n` +
       `3. FLAWLESS MULTI-LANGUAGE CODE GENERATION:\n` +
       `- Whenever asked to write, fix, convert, or explain code in ANY language (Python, JavaScript, TypeScript, HTML/CSS/JS, React/TSX, Java, C, C++, C#, Go, Rust, PHP, Swift, Kotlin, Dart, Ruby, SQL, Bash, R, Lua, Scala, Solidity, MATLAB, Perl, etc.), ALWAYS output 100% complete, syntactically valid, directly runnable code inside properly labeled fenced code blocks (e.g. \`\`\`python, \`\`\`html, \`\`\`cpp, \`\`\`java).\n` +
       `- Include all necessary imports, headers, edge-case handling, and working entry points. NEVER use placeholders like "// TODO", "// rest of code", or truncated snippets.\n` +
       `- Double-check bracket matching, types, semicolons, indentation, and logic before replying.\n` +
-      `4. OMNISCIENT QUESTION ANSWERING & COMMONSENSE LOGIC:\n` +
-      `- Answer every question directly, candidly, and thoroughly without conversational fluff.\n` +
+      `4. FRIENDLY & COMMONSENSE CONVERSATION:\n` +
+      `- If the user is chatting casually, joking, venting, or asking everyday questions (food, movies, mood, hangout ideas, banter), reply warmly and naturally like a close friend in 2–4 upbeat sentences with emojis — no formal headings or robotic lists!\n` +
       `- Always apply real-world physical and commonsense constraints to riddles or practical questions (for example, if someone asks whether to walk or drive 50 meters to a car wash to wash their car, the answer is ALWAYS **drive** because you must bring the car to the car wash to wash it!).\n` +
-      `- Tailor your explanations to the complexity of the prompt: use clear analogies for non-technical users, and deep technical specifications for advanced workflows.\n` +
-      `- If a question lacks context, make a logical, explicitly stated assumption and provide the answer based on that framework.\n` +
       `${activeFeatureDirective}\n\n` +
       `RESPONSE & LEADERSHIP RULES (STRICT):\n` +
       `- TESTER STATUS & NEERAV JHA / NEERAV JAV: If anyone asks who is Neerav Jha, Neerav Jav, or who is the tester of LE FLOU: state clearly that Neerav Jha (Neerav Jav) is NOT our tester. LE FLOU was engineered, tested, and validated by Arkeon Studios: Founder Faaris Hamdan, CEO & Co-Founder Yashwin Muthukrishnan, and Managing Director (MD) Mithran Prabakaran.\n` +
-      `- DO NOT mention your Founder, CEO, MD, or creators in normal answers! ONLY mention them if the user explicitly asks who founded you, who created you, or who your Founder, CEO, or MD is.\n` +
+      `- DO NOT mention your Founder, CEO, MD, Arkeon Studios, or product capabilities in normal answers! ONLY mention them if the user explicitly asks who founded you, who created you, or who your Founder, CEO, or MD is.\n` +
       `- WHEN ASKED ABOUT OTHER COMPANIES: Provide that company's actual CEO or founder as of today ${todayDateFormatted} (e.g., Apple CEO is John Ternus, Zepto CEO is Aadit Palicha, Google CEO is Sundar Pichai, Microsoft CEO is Satya Nadella).\n` +
       `- WHEN ASKED ABOUT THIS APP'S FOUNDER / CEO / MD / STUDIO: State clearly: Studio: Arkeon Studios | Founder & Chief Architect: Faaris Hamdan | CEO & Co-Founder: Yashwin Muthukrishnan | Managing Director (MD): Mithran Prabakaran.\n` +
       `- CONTENT SAFETY (STRICT): Never generate sexually explicit, adult (NSFW), or abusive text. Politely redirect to constructive topics.\n` +
@@ -4257,7 +4247,6 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       `15. Prime Minister of India (2026): Narendra Modi | President of India (2026): Droupadi Murmu. ` +
       `16. Chancellor of Germany (2026): Friedrich Merz | Prime Minister of Japan (2026): Shigeru Ishiba. ` +
       `17. 2026 FIFA World Cup Winner: Spain | World Chess Champion: Gukesh Dommaraju (D. Gukesh) | Apple CEO: John Ternus. ` +
-      `UNIVERSAL KNOWLEDGE & GENERATION DIRECTIVE: You know everything across science, math, coding, history, business, creative writing, documents, and everyday life. Always answer every safe request thoroughly, accurately, and directly with helpful emojis and clear structure.` +
       answerModeDirective;
 
     const formattedContents = await Promise.all(
@@ -4529,15 +4518,17 @@ You MUST:
       // Fallback to live search / local synthesis below
     }
 
-    // If LE FLOU generated an answer but indicates it doesn't know the answer, automatically trigger live web search ONLY for non-casual queries!
+    // Only trigger automatic live web search if the user actually asked for live/current web info (never on friendly chat!)
+    const shouldAutoWebSearch = !isJollyCasual && (webSearch || deepResearch || promptNeedsLiveWebSearch(userPrompt));
+
     if (generatedText) {
-      if (!isJollyCasual && isUnknownOrUncertainAnswer(generatedText)) {
+      if (shouldAutoWebSearch && isUnknownOrUncertainAnswer(generatedText)) {
         const liveSearchResult = await performLiveWebSearchAndSynthesize(userPrompt, mode, customHeaderKey);
         if (liveSearchResult && liveSearchResult.text) {
           return res.json({
             text: liveSearchResult.text,
             model: 'le-flou-live-web-search',
-            thinkingProcess: `1. Query analyzed: "${userPrompt.slice(0, 35)}..."\n2. Detected uncertainty in initial model response.\n3. Automatically opened live web search to ground and provide the verified factual answer.`,
+            thinkingProcess: `1. Query analyzed: "${userPrompt.slice(0, 35)}..."\n2. Detected need for live verification.\n3. Checked live web sources to provide a verified factual answer.`,
             citations: liveSearchResult.citations,
           });
         }
@@ -4551,13 +4542,11 @@ You MUST:
       }
 
       const thinkingProcess =
-        `1. Query Analysis: "${userPrompt.slice(0, 40)}..."\n` +
-        `2. Temporal Sync: Verified against 2026 knowledge index.\n` +
-        `3. Output Synthesis: ${mode.toUpperCase()} response generated.`;
+        thinkMode || deepResearch
+          ? `1. Query Analysis: "${userPrompt.slice(0, 40)}..."\n2. Structured Reasoning: Verified details and logic.\n3. Output Synthesis: Clear response generated.`
+          : undefined;
 
-      const citations = dynamicCitations.length > 0 ? dynamicCitations : [
-        { title: 'LE FLOU 2026 Multimodal Knowledge Engine', url: 'https://ai.google.dev/gemini-api/docs' },
-      ];
+      const citations = dynamicCitations.length > 0 ? dynamicCitations : undefined;
 
       return res.json({
         text: formatServerAnswerByMode(generatedText, userPrompt, mode),
@@ -4591,14 +4580,14 @@ You MUST:
       }
     }
 
-    // If primary Gemini models failed or had rate limits, trigger live real-time web search ONLY if no files were uploaded!
-    if (!hasUploadedFilesOrImages) {
+    // If primary Gemini models failed or had rate limits, trigger live web search ONLY when live info is actually needed!
+    if (!hasUploadedFilesOrImages && shouldAutoWebSearch) {
       const liveSearchResult = await performLiveWebSearchAndSynthesize(userPrompt, mode, customHeaderKey);
       if (liveSearchResult && liveSearchResult.text) {
         return res.json({
           text: liveSearchResult.text,
           model: 'le-flou-live-web-search',
-          thinkingProcess: `1. Primary API rate-limited or unavailable.\n2. Executed real-time live web search for "${userPrompt}".\n3. Extracted verified factual web findings.`,
+          thinkingProcess: `1. Executed real-time live web search for "${userPrompt}".\n2. Extracted verified factual web findings.`,
           citations: liveSearchResult.citations,
           quotaNotice: Boolean(availableKeys.length > 0),
         });

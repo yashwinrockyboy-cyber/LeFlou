@@ -8,21 +8,21 @@ import { downloadDeckAsPptx, generateStructuredDeck } from './deckParser';
  */
 function isCasualFriendlyPrompt(prompt: string): boolean {
   const clean = prompt.trim();
-  if (!clean || clean.length > 160) return false;
+  if (!clean || clean.length > 220) return false;
   const lower = clean.toLowerCase();
 
-  // Never classify genuine knowledge, coding, math, news, weather, or generation tasks as casual chat
+  // Never classify genuine knowledge, coding, math, live news, weather, prices, or generation tasks as casual chat
   if (
-    /\b(who is the|what is the|where is|when was|how many|how much|capital of|chief minister|\bcm\b|\bpm\b|prime minister|president|king of|founder|ceo|cto|code|program|script|function|python|javascript|typescript|java|html|css|react|sql|c\+\+|rust|golang|solve|calculate|equation|weather|news|price|stock|bitcoin|crypto|score|match|release date|compare specs|search for|look up|lookup|fact check|verify|explain|define|summarize|translate|generate image|create image|draw|essay|report|document)\b/i.test(
+    /\b(who is the|what is the|where is|when was|how many|how much|capital of|chief minister|\bcm\b|\bpm\b|prime minister|president|king of|founder|ceo|cto|code|program|script|function|python|javascript|typescript|java|html|css|react|sql|c\+\+|rust|golang|solve|calculate|equation|weather|breaking news|latest news|stock price|share price|bitcoin price|crypto price|gold price|live score|match score|release date|compare specs|search the web|search web|search for|google it|look up|lookup|fact check|verify|explain|define|summarize|translate|generate image|create image|draw a|essay|report|document|presentation|ppt)\b/i.test(
       lower
     )
   ) {
     return false;
   }
 
-  // Greetings, jolly banter, daily check-ins, Tanglish & Hinglish friendly talk
+  // Greetings, jolly banter, daily check-ins, feelings, personal chat, Tanglish & Hinglish friendly talk
   if (
-    /^(h+i+|h+e+l+o+|h+e+y+|y+o+|s+u+p+|vanakkam|namaste|namaskaram|salaam|assalam|hola|bonjour|what'?s\s+up|whats\s+up|wassup|how\s+are\s+you|how\s+r\s+u|hru|how'?s\s+it\s+going|how\s+is\s+your\s+day|hows\s+your\s+day|how\s+was\s+your\s+day|how'?s\s+life|good\s+(morning|afternoon|evening|night)|gm\b|gn\b|haha+|hehe+|lol|lmao|rofl|bro|machan|machi|da\b|dei\b|bhai|yaar|dude|buddy|bestie|friend|kaise\s+ho|kya\s+hal|kya\s+chal|epdi\s+iruka|enna\s+pandra|saptingala|thanks|thank\s+you|thx|ty\b|bye|goodbye|see\s+ya|cya|ok|okay|nice|cool|awesome|super|great|wow|yay|yup|yep|nope|hmm+|are\s+you\s+(happy|real|okay|good|there|awake)|do\s+you\s+(like|love|have\s+feelings)|can\s+we\s+be\s+friends|let'?s\s+(chat|talk|hang)|lets\s+(chat|talk)|chat\s+with\s+me|talk\s+to\s+me|i'?m\s+bored|im\s+bored|tell\s+me\s+a\s+joke|crack\s+a\s+joke|make\s+me\s+laugh|cheer\s+me\s+up|what\s+are\s+you\s+doing|wyd\b|love\s+you|miss\s+you|i\s+like\s+you|you'?re\s+(cool|awesome|funny|smart|great|the\s+best)|who\s+are\s+you|who\s+is\s+your\s+(best\s+)?friend|what'?s\s+your\s+(name|favorite)|what\s+is\s+your\s+(name|favorite))\b/i.test(
+    /^(h+i+|h+e+l+o+|h+e+y+|y+o+|s+u+p+|vanakkam|namaste|namaskaram|salaam|assalam|hola|bonjour|what'?s\s+up|whats\s+up|wassup|how\s+are\s+you|how\s+r\s+u|hru|how'?s\s+it\s+going|how\s+is\s+your\s+day|hows\s+your\s+day|how\s+was\s+your\s+day|how'?s\s+life|good\s+(morning|afternoon|evening|night)|gm\b|gn\b|haha+|hehe+|lol|lmao|rofl|bro|machan|machi|da\b|dei\b|bhai|yaar|dude|buddy|bestie|friend|kaise\s+ho|kya\s+hal|kya\s+chal|epdi\s+iruka|enna\s+pandra|saptingala|thanks|thank\s+you|thx|ty\b|bye|goodbye|see\s+ya|cya|ok|okay|nice|cool|awesome|super|great|wow|yay|yup|yep|nope|hmm+|are\s+you\s+(happy|real|okay|good|there|awake|free)|do\s+you\s+(like|love|have\s+feelings|watch|play)|can\s+we\s+(be\s+friends|chat|talk)|let'?s\s+(chat|talk|hang)|lets\s+(chat|talk)|chat\s+with\s+me|talk\s+to\s+me|i'?m\s+(bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|im\s+(bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|i\s+am\s+(feeling|bored|happy|sad|tired|hungry|excited|stressed|good|fine|okay)|tell\s+me\s+a\s+(joke|story)|crack\s+a\s+joke|make\s+me\s+laugh|cheer\s+me\s+up|what\s+are\s+you\s+doing|wyd\b|love\s+you|miss\s+you|i\s+like\s+you|you'?re\s+(cool|awesome|funny|smart|great|the\s+best|my\s+best|my\s+friend)|you\s+are\s+my\s+(best\s+)?friend|who\s+are\s+you|who\s+is\s+your\s+(best\s+)?friend|what'?s\s+your\s+(name|favorite|fav)|what\s+is\s+your\s+(name|favorite|fav)|what\s+should\s+i\s+(eat|watch|do|play)|had\s+(lunch|dinner|breakfast)|wish\s+me\s+luck|why\s+bro|what\s+bro|chill\b|really\??|seriously\??|no\s+way)\b/i.test(
       lower
     )
   ) {
@@ -30,8 +30,8 @@ function isCasualFriendlyPrompt(prompt: string): boolean {
   }
 
   if (
-    clean.length <= 85 &&
-    /\b(bro|machan|machi|bhai|yaar|buddy|dude|bestie|jolly|chilling|chill|vibe|bored|haha|hehe|lol|lmao|joke|funny|riddle|how are you|whats up|what's up|wyd|how r u|kaise ho|epdi iruka|enna pandra|good morning|good night|vanakkam|namaste)\b/i.test(
+    clean.length <= 120 &&
+    /\b(bro|machan|machi|bhai|yaar|buddy|dude|bestie|jolly|chilling|chill|vibe|bored|haha|hehe|lol|lmao|joke|funny|riddle|how are you|whats up|what's up|wyd|how r u|kaise ho|epdi iruka|enna pandra|good morning|good night|vanakkam|namaste|best friend|my friend|feeling happy|feeling sad|had a good day|had a bad day|talk friendly|be friendly|chat friendly)\b/i.test(
       lower
     )
   ) {
@@ -55,12 +55,11 @@ export function detectDynamicRoute(prompt: string): DynamicRouteInfo {
     };
   }
 
-  // 1. Live Fact Lookup & Current Info (strictly real-world facts, news, weather, prices, scores, explicit search)
+  // 1. Live Fact Lookup & Current Info (ONLY when genuine live/real-time web info is clearly needed)
   if (
-    /\b(latest news|breaking news|current news|weather|stock price|share price|bitcoin price|crypto price|gold price|live score|match score|who won|release date|trending news|search for|look up|lookup|fact check|verify|compare specs)\b/i.test(
+    /\b(latest news|breaking news|today'?s news|current news|weather in|weather today|weather forecast|stock price|share price|bitcoin price|btc price|crypto price|gold price|live score|match score|cricket score|who won the|release date of|trending news|search the web|search web|search google|search for|look up|lookup|fact check)\b/i.test(
       lower
-    ) ||
-    (/\b(latest|current|news|price|2025|2026)\b/i.test(lower) && lower.split(/\s+/).length >= 3)
+    )
   ) {
     return {
       id: 'fact-lookup',
@@ -138,9 +137,9 @@ export function detectDynamicRoute(prompt: string): DynamicRouteInfo {
 
   return {
     id: 'general',
-    label: 'Smart Assistant',
+    label: 'Friendly Assistant',
     systemHint:
-      'Dynamic Mode: Smart General Assistant. Give a direct, well-structured, high-signal answer.',
+      'Chat warmly and naturally like a helpful friend with emojis. Keep casual replies short and fun; give clear detail only when the question actually calls for it.',
     enableWebSearch: false,
     enableDeepThinking: false,
   };

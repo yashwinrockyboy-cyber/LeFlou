@@ -1578,9 +1578,15 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
             systemInstruction: combinedSystemInstruction,
             temperature: modelMode === 'creative' ? Math.max(settings.temperature, 0.9) : settings.temperature,
             answerMode: 'large',
-            webSearch: Boolean(webSearch || dynamicRoute.enableWebSearch),
+            webSearch:
+              dynamicRoute.id === 'jolly-chat'
+                ? false
+                : Boolean(webSearch || dynamicRoute.enableWebSearch),
             deepResearch: Boolean(options?.deepResearch),
-            thinkMode: Boolean(options?.thinkMode || dynamicRoute.enableDeepThinking || modelMode === 'ultra-think'),
+            thinkMode:
+              dynamicRoute.id === 'jolly-chat' || dynamicRoute.id === 'general'
+                ? Boolean(options?.thinkMode)
+                : Boolean(options?.thinkMode || dynamicRoute.enableDeepThinking || modelMode === 'ultra-think'),
             studyMode: Boolean(options?.studyMode),
             personaPrompt:
               options?.personaPrompt ||
