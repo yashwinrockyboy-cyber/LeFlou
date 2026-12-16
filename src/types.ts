@@ -2,9 +2,9 @@ export type SubscriptionPlan = 'Free' | 'Silver' | 'Gold' | 'Pro' | 'Platinum' |
 
 export const CREDIT_COSTS = {
   VOICE_TTS: 1, // Text to Voice: 1 Credit
-  IMAGE_GEN: 5, // Image Generation: 5 Credits
+  IMAGE_GEN: 0, // Image Generation: 100% Free for everyone
   LOGO_GEN: 5, // Logo Maker Generation: 5 Credits
-  CHAT_MESSAGE: 0, // Chat: Free
+  CHAT_MESSAGE: 0, // Chat: 100% Free for everyone
 } as const;
 
 export interface SubscriptionRequest {

@@ -1,11 +1,12 @@
 import React from 'react';
-import { Clock, MessageCircle, Crown, Sparkles } from 'lucide-react';
+import { Clock, MessageCircle, Crown, Sparkles, Image as ImageIcon } from 'lucide-react';
 
 interface FreeTimeNoticeProps {
   areaName?: string;
   reason?: string;
   themeMode?: 'dark' | 'light';
   onGoToChat: () => void;
+  onGoToImageStudio?: () => void;
   onUpgrade: () => void;
 }
 
@@ -14,6 +15,7 @@ export const FreeTimeNotice: React.FC<FreeTimeNoticeProps> = ({
   reason,
   themeMode = 'dark',
   onGoToChat,
+  onGoToImageStudio,
   onUpgrade,
 }) => {
   const isLight = themeMode === 'light';
@@ -49,7 +51,7 @@ export const FreeTimeNotice: React.FC<FreeTimeNoticeProps> = ({
               isLight ? 'text-amber-700' : 'text-amber-300'
             }`}
           >
-            {areaName} · Free Access Ended
+            {areaName} · 2 Free Uses Completed
           </p>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug">
             Your free time has been completed, sorry...
@@ -60,7 +62,7 @@ export const FreeTimeNotice: React.FC<FreeTimeNoticeProps> = ({
             }`}
           >
             {reason ||
-              'Your free studio access has finished. You can still enjoy free AI Chat anytime, or upgrade your plan to unlock Image Studio and all Forge tools again.'}
+              'Your 2 free daily uses for extra tools have finished. You can still enjoy unlimited free AI Chat and Image Studio anytime, or upgrade your plan to unlock all other tools.'}
           </p>
         </div>
 
@@ -73,10 +75,10 @@ export const FreeTimeNotice: React.FC<FreeTimeNoticeProps> = ({
         >
           <div className="flex items-center gap-2 font-semibold">
             <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Free Chat is still 100% open for you!</span>
+            <span>Free Chat &amp; Image Studio are still 100% open for you!</span>
           </div>
           <p className="opacity-80 pl-6">
-            Upgrade to Gold (Rs. 999/year) or Platinum (Rs. 1,999/year Unlimited) to continue using Image Studio, Code Studio, Documents, and all tools.
+            Chat and Image Generation are free forever for everyone. Upgrade to Gold (Rs. 999/year) or Platinum (Rs. 1,999/year Unlimited) for unlimited Forge Studio, Documents, Logo Maker, Translator, and Voice Mode.
           </p>
         </div>
 
@@ -84,23 +86,38 @@ export const FreeTimeNotice: React.FC<FreeTimeNoticeProps> = ({
           <button
             type="button"
             onClick={onGoToChat}
-            className={`w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl text-sm font-bold border transition-all cursor-pointer active:scale-[0.98] ${
+            className={`w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl text-sm font-bold border transition-all cursor-pointer active:scale-[0.98] ${
               isLight
                 ? 'bg-[#231E18] hover:bg-[#383026] text-[#FAF6EE] border-[#231E18]'
                 : 'bg-white/10 hover:bg-white/15 text-white border-white/15'
             }`}
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Continue Free Chat</span>
+            <span>Free Chat</span>
           </button>
+
+          {onGoToImageStudio && (
+            <button
+              type="button"
+              onClick={onGoToImageStudio}
+              className={`w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl text-sm font-bold border transition-all cursor-pointer active:scale-[0.98] ${
+                isLight
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                  : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-400/30'
+              }`}
+            >
+              <ImageIcon className="w-4 h-4" />
+              <span>Image Studio</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={onUpgrade}
-            className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl text-sm font-extrabold text-slate-950 bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 hover:from-amber-300 hover:to-rose-300 shadow-lg shadow-amber-500/20 transition-all cursor-pointer active:scale-[0.98]"
+            className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl text-sm font-extrabold text-slate-950 bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 hover:from-amber-300 hover:to-rose-300 shadow-lg shadow-amber-500/20 transition-all cursor-pointer active:scale-[0.98]"
           >
             <Crown className="w-4 h-4" />
-            <span>Upgrade Plan</span>
+            <span>Upgrade</span>
           </button>
         </div>
       </div>

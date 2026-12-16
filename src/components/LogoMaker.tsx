@@ -41,7 +41,14 @@ import {
   X,
 } from 'lucide-react';
 import { GeneratedLogoItem, UserProfile, GeneratedImageItem, CREDIT_COSTS, ViewTab } from '../types';
-import { loadSavedLogos, saveSavedLogos, loadGallery, hasUnlimitedCredits } from '../utils/storage';
+import {
+  loadSavedLogos,
+  saveSavedLogos,
+  loadGallery,
+  hasUnlimitedCredits,
+  checkDailyQuota,
+  incrementDailyUsage,
+} from '../utils/storage';
 import { playUiSound } from '../utils/audio';
 import { NexaLogo } from './NexaLogo';
 
@@ -54,6 +61,7 @@ interface LogoMakerProps {
   soundEffects: boolean;
   themeMode?: 'dark' | 'light';
   onSelectTab?: (tab: ViewTab) => void;
+  onUsageChange?: () => void;
 }
 
 const LOGO_STYLES = [
@@ -405,6 +413,7 @@ export const LogoMaker: React.FC<LogoMakerProps> = ({
   soundEffects,
   themeMode = 'dark',
   onSelectTab,
+  onUsageChange,
 }) => {
   const isLight = themeMode === 'light';
 
@@ -1059,6 +1068,14 @@ export const LogoMaker: React.FC<LogoMakerProps> = ({
   const handleGenerateLogo = async (deductCredits = true) => {
     if (isGenerating) return;
 
+    const quota = checkDailyQuota(currentUser, 'forgeOther');
+    if (!quota.allowed) {
+      onOpenSubscription(
+        'Your 2 free daily uses for extra tools have been completed. Chat and Image Studio stay 100% free — upgrade to Gold or Platinum for unlimited Logo Maker.'
+      );
+      return;
+    }
+
     if (deductCredits && !hasUnlimitedCredits(currentUser)) {
       const balance = currentUser.credits ?? 50;
       if (balance < CREDIT_COSTS.LOGO_GEN) {
@@ -1126,6 +1143,11 @@ export const LogoMaker: React.FC<LogoMakerProps> = ({
         const updatedList = [newLogo, ...savedLogos.filter((l) => l.id !== newLogo.id)].slice(0, 30);
         setSavedLogos(updatedList);
         saveSavedLogos(updatedList);
+
+        if (deductCredits) {
+          incrementDailyUsage('forgeOther');
+          onUsageChange?.();
+        }
 
         if (deductCredits && !hasUnlimitedCredits(currentUser)) {
           const updatedUser: UserProfile = {

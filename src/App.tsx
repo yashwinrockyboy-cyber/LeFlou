@@ -1661,21 +1661,13 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
       }
 
       if (wantsImage && !generatedImgData) {
-        const imgQuota = checkDailyQuota(currentUser, 'images');
-        const currentStatus = getFreeTimeStatus(currentUser);
         const imgPrompt = extractImagePrompt(text);
-        if (currentStatus.isImageLocked || currentStatus.isStudioLocked || !imgQuota.allowed) {
-          const reason =
-            'Your free time has been completed, sorry... You can keep chatting for free anytime, or upgrade to Gold or Platinum to generate more images!';
-          assistantText = `⏳ **Your free time has been completed, sorry...**\n\nOnly free Chat is available right now. Upgrade your plan anytime to continue generating images in Image Studio! ✨`;
-          setSubscriptionReason(reason);
-          setFreeTimeModalArea('Image Studio');
-        } else if (containsExplicitContent(imgPrompt) || containsExplicitContent(text)) {
+        if (containsExplicitContent(imgPrompt) || containsExplicitContent(text)) {
           assistantText =
             '🛡️ **Explicit Content Blocked**: LE FLOU Image Studio generates everything except explicit, NSFW, or inappropriate content. Please describe any other safe subject!';
         } else {
           try {
-            const imgRes = await fetch('/api/generate-image', {
+            let imgRes = await fetch('/api/generate-image', {
               method: 'POST',
               headers: getCustomHeaders(),
               body: JSON.stringify({
@@ -1685,6 +1677,19 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
                 generationMode: 'ai',
               }),
             });
+            if (!imgRes.ok && imgRes.status !== 400) {
+              // Fast automatic fallback retry in photorealistic mode on transient upstream error
+              imgRes = await fetch('/api/generate-image', {
+                method: 'POST',
+                headers: getCustomHeaders(),
+                body: JSON.stringify({
+                  prompt: imgPrompt,
+                  aspectRatio: '1:1',
+                  style: 'photorealistic',
+                  generationMode: 'real',
+                }),
+              });
+            }
             if (imgRes.status === 400) {
               assistantText =
                 '🛡️ **Explicit Content Blocked**: LE FLOU Image Studio generates everything except explicit, NSFW, or inappropriate content.';
@@ -1718,11 +1723,9 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
       if (generatedImgData) {
         incrementDailyUsage('images');
         setUsageTick((t) => t + 1);
-        deductUserCredits(currentUser, CREDIT_COSTS.IMAGE_GEN, (u) => {
-          handleUpdateUser({
-            ...u,
-            imagesGeneratedCount: (u.imagesGeneratedCount || 0) + 1,
-          });
+        handleUpdateUser({
+          ...currentUser,
+          imagesGeneratedCount: (currentUser.imagesGeneratedCount || 0) + 1,
         });
 
         setGallery((prev) => {
@@ -1998,44 +2001,63 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
     }
   };
 
-  // Generate High-Resolution AI Photo or Real Photo from ImageStudio
+  // Generate High-Resolution AI Photo or Real Photo from ImageStudio (100% FREE & UNLIMITED for everyone)
   const handleGenerateImageInStudio = async (
     prompt: string,
     aspectRatio: string,
     style: string,
     generationMode: 'ai' | 'real' = 'ai'
   ): Promise<GeneratedImageItem | null> => {
-    const imgQuota = checkDailyQuota(currentUser, 'images');
-    const status = getFreeTimeStatus(currentUser);
-    if (status.isImageLocked || status.isStudioLocked || !imgQuota.allowed) {
-      const reason =
-        'Your free time has been completed, sorry... You can continue chatting for free, or upgrade to Gold or Platinum to unlock Image Studio.';
-      setUsageTick((t) => t + 1);
-      setSubscriptionReason(reason);
-      setIsSubscriptionModalOpen(true);
-      throw new Error(reason);
-    }
-
     if (containsExplicitContent(prompt)) {
       throw new Error('Explicit Content Blocked: Image Studio generates everything except explicit or NSFW content.');
     }
 
-    const res = await fetch('/api/generate-image', {
-      method: 'POST',
-      headers: getCustomHeaders(),
-      body: JSON.stringify({ prompt, aspectRatio, style, generationMode }),
-    });
+    const requestImage = async (reqPrompt: string, reqMode: 'ai' | 'real', reqAspect: string) => {
+      const response = await fetch('/api/generate-image', {
+        method: 'POST',
+        headers: getCustomHeaders(),
+        body: JSON.stringify({
+          prompt: reqPrompt,
+          aspectRatio: reqAspect,
+          style,
+          generationMode: reqMode,
+        }),
+      });
+      const json = await response.json().catch(() => ({}));
+      return { response, json };
+    };
 
-    const data = await res.json().catch(() => ({}));
+    let { response: res, json: data } = await requestImage(prompt, generationMode, aspectRatio);
 
     if (res.status === 400 && data?.isBlocked) {
       throw new Error(data.error || 'Explicit Content Blocked.');
     }
 
+    // Automatic rescue retry if the first attempt hits a transient timeout or strict aspect/AI miss
+    if (!res.ok) {
+      const retryAttempt = await requestImage(prompt, 'real', aspectRatio);
+      res = retryAttempt.response;
+      data = retryAttempt.json;
+    }
+
+    if (!res.ok) {
+      const simplifiedWords = prompt
+        .replace(/[^\w\s-]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3)
+        .slice(0, 3)
+        .join(' ');
+      if (simplifiedWords && simplifiedWords.toLowerCase() !== prompt.trim().toLowerCase()) {
+        const finalRetry = await requestImage(simplifiedWords, 'real', '1:1');
+        res = finalRetry.response;
+        data = finalRetry.json;
+      }
+    }
+
     if (!res.ok) {
       throw new Error(
         data?.error ||
-          'Could not generate an image for that prompt right now. Please try again.'
+          'Could not generate an image for that prompt right now. Please try again with a slightly clearer description.'
       );
     }
 
@@ -2059,11 +2081,9 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
     incrementDailyUsage('images');
     setUsageTick((t) => t + 1);
 
-    deductUserCredits(currentUser, CREDIT_COSTS.IMAGE_GEN, (u) => {
-      handleUpdateUser({
-        ...u,
-        imagesGeneratedCount: (u.imagesGeneratedCount || 0) + 1,
-      });
+    handleUpdateUser({
+      ...currentUser,
+      imagesGeneratedCount: (currentUser.imagesGeneratedCount || 0) + 1,
     });
 
     return item;
@@ -2081,6 +2101,13 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
     transcript: string,
     interviewTrack: string = 'technical'
   ): Promise<string> => {
+    const voiceQuota = checkDailyQuota(currentUser, 'forgeOther');
+    if (!voiceQuota.allowed) {
+      setIsVoiceModalOpen(false);
+      setFreeTimeModalArea('Live Voice Mode');
+      return 'Your 2 free daily uses for extra tools have been completed. Chat and Image Studio stay 100% free!';
+    }
+
     // Credit deduction check (1 credit per voice query / TTS)
     if (!hasUnlimitedCredits(currentUser)) {
       const balance = currentUser.credits ?? 100;
@@ -2093,6 +2120,9 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
       }
       deductUserCredits(currentUser, CREDIT_COSTS.VOICE_TTS, handleUpdateUser);
     }
+
+    incrementDailyUsage('forgeOther');
+    setUsageTick((t) => t + 1);
 
     const trackInstruction =
       interviewTrack === 'technical'
@@ -2131,14 +2161,14 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
     [currentUser, usageTick, gallery.length, currentTab, workspaceMode]
   );
 
-  // Immediately present the polite "Your free time has been completed, sorry..." page when a normal/guest user finishes their free quota or subscription
+  // Immediately present the polite "Your free time has been completed, sorry..." page when a normal/guest user finishes their 2 free uses on other tools
   useEffect(() => {
-    const isNowLocked = Boolean(freeTimeStatus.isStudioLocked || freeTimeStatus.isImageLocked);
+    const isNowLocked = Boolean(freeTimeStatus.isStudioLocked);
     if (isNowLocked && !prevFreeTimeLockedRef.current && currentTab === 'chat') {
-      setFreeTimeModalArea('Your Free Plan');
+      setFreeTimeModalArea('Extra Tools (2 Free Uses)');
     }
     prevFreeTimeLockedRef.current = isNowLocked;
-  }, [freeTimeStatus.isStudioLocked, freeTimeStatus.isImageLocked, currentTab]);
+  }, [freeTimeStatus.isStudioLocked, currentTab]);
 
   const isLight = settings.themeMode === 'light';
 
@@ -2251,6 +2281,7 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
                   setWorkspaceMode('chat');
                   setCurrentTab('chat');
                 }}
+                onGoToImageStudio={() => setCurrentTab('image-studio')}
                 onUpgrade={() => {
                   setSubscriptionReason(freeTimeStatus.reason);
                   setIsSubscriptionModalOpen(true);
@@ -2348,8 +2379,8 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
               initialPrompt={studioPrompt}
               soundEffects={settings.soundEffects}
               themeMode={settings.themeMode || 'dark'}
-              isFreeTimeLocked={freeTimeStatus.isImageLocked || freeTimeStatus.isStudioLocked}
-              freeTimeReason={freeTimeStatus.reason}
+              isFreeTimeLocked={false}
+              freeTimeReason=""
               onGoToChat={() => {
                 setWorkspaceMode('chat');
                 setCurrentTab('chat');
@@ -2371,6 +2402,7 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
                   setWorkspaceMode('chat');
                   setCurrentTab('chat');
                 }}
+                onGoToImageStudio={() => setCurrentTab('image-studio')}
                 onUpgrade={() => {
                   setSubscriptionReason(freeTimeStatus.reason);
                   setIsSubscriptionModalOpen(true);
@@ -2389,35 +2421,20 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
                 soundEffects={settings.soundEffects}
                 themeMode={settings.themeMode || 'dark'}
                 onSelectTab={handleSafeSelectTab}
+                onUsageChange={() => setUsageTick((t) => t + 1)}
               />
             )
           )}
 
           {currentTab === 'gallery' && (
-            freeTimeStatus.isStudioLocked ? (
-              <FreeTimeNotice
-                areaName="Image Gallery"
-                reason={freeTimeStatus.reason}
-                themeMode={settings.themeMode || 'dark'}
-                onGoToChat={() => {
-                  setWorkspaceMode('chat');
-                  setCurrentTab('chat');
-                }}
-                onUpgrade={() => {
-                  setSubscriptionReason(freeTimeStatus.reason);
-                  setIsSubscriptionModalOpen(true);
-                }}
-              />
-            ) : (
-              <GalleryView
-                items={gallery}
-                onOpenModal={(url, prompt) => setModalImage({ url, prompt })}
-                onSendToChat={handleSendImageToChat}
-                onDeleteItem={(id) => updateGallery(gallery.filter((g) => g.id !== id))}
-                onClearGallery={() => updateGallery([])}
-                onGoToStudio={() => setCurrentTab('image-studio')}
-              />
-            )
+            <GalleryView
+              items={gallery}
+              onOpenModal={(url, prompt) => setModalImage({ url, prompt })}
+              onSendToChat={handleSendImageToChat}
+              onDeleteItem={(id) => updateGallery(gallery.filter((g) => g.id !== id))}
+              onClearGallery={() => updateGallery([])}
+              onGoToStudio={() => setCurrentTab('image-studio')}
+            />
           )}
 
           {currentTab === 'translator' && (
@@ -2430,6 +2447,7 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
                   setWorkspaceMode('chat');
                   setCurrentTab('chat');
                 }}
+                onGoToImageStudio={() => setCurrentTab('image-studio')}
                 onUpgrade={() => {
                   setSubscriptionReason(freeTimeStatus.reason);
                   setIsSubscriptionModalOpen(true);
@@ -2439,6 +2457,12 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
               <TranslatorStudio
                 themeMode={settings.themeMode || 'dark'}
                 soundEffects={settings.soundEffects}
+                currentUser={currentUser}
+                onUsageChange={() => setUsageTick((t) => t + 1)}
+                onOpenSubscription={(reason) => {
+                  setSubscriptionReason(reason);
+                  setIsSubscriptionModalOpen(true);
+                }}
                 onSendToChat={(_translatedText: string) => {
                   setCurrentTab('chat');
                 }}
@@ -2578,6 +2602,10 @@ Regarding **"${cleanPrompt}"**, I analyzed the speech acoustics and frequency sp
               setFreeTimeModalArea(null);
               setWorkspaceMode('chat');
               setCurrentTab('chat');
+            }}
+            onGoToImageStudio={() => {
+              setFreeTimeModalArea(null);
+              setCurrentTab('image-studio');
             }}
             onUpgrade={() => {
               setFreeTimeModalArea(null);

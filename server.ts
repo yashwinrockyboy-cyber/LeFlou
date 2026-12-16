@@ -1212,7 +1212,9 @@ async function searchBingExactMatchImageDataUrl(
         if (candidate.turl) {
           try {
             const crispThumb = upgradeBingThumbUrl(candidate.turl);
-            const thumbRes = await fetchImageStrictForRace(crispThumb, 2200);
+            const thumbRes =
+              (await fetchImageStrictForRace(crispThumb, 2200)) ||
+              (crispThumb !== candidate.turl ? await fetchImageStrictForRace(candidate.turl, 1800) : null);
             if (thumbRes && (!bestFallback || thumbRes.length > bestFallback.dataUrl.length)) {
               bestFallback = { dataUrl: thumbRes, rawUrl: candidate.murl || candidate.turl };
             }
@@ -1257,7 +1259,27 @@ async function searchBingExactMatchImageDataUrl(
   if (directRes) return directRes;
 
   if (shortQuery && shortQuery !== primaryQuery) {
-    return await runBingQuery(shortQuery, baseQft);
+    const shortLarge = await runBingQuery(shortQuery, baseQft);
+    if (shortLarge) return shortLarge;
+    const shortDirect = await runBingQuery(shortQuery, '');
+    if (shortDirect) return shortDirect;
+  }
+
+  // 5. Core keyword rescue (longest 2 meaningful words, then single strongest subject word)
+  const strongKeywords = [...promptKeywords].sort((a, b) => b.length - a.length);
+  if (strongKeywords.length >= 2) {
+    const twoWordRescue = `${strongKeywords[0]} ${strongKeywords[1]}`;
+    if (twoWordRescue !== primaryQuery.toLowerCase() && twoWordRescue !== shortQuery.toLowerCase()) {
+      const twoWordRes = await runBingQuery(twoWordRescue, '');
+      if (twoWordRes) return twoWordRes;
+    }
+  }
+  if (strongKeywords.length >= 1) {
+    const singleWordRescue = strongKeywords[0];
+    if (singleWordRescue !== primaryQuery.toLowerCase()) {
+      const singleWordRes = await runBingQuery(singleWordRescue, '');
+      if (singleWordRes) return singleWordRes;
+    }
   }
 
   return null;
@@ -1516,14 +1538,14 @@ async function generateOpenRouterImage(
     'stabilityai/stable-diffusion-xl-base-1.0',
   ];
 
-  for (const activeKey of orKeys.slice(0, 3)) {
-    // 1. OpenRouter Chat Completions with model-accurate image modalities (35s timeout for high-res AI rendering)
+  for (const activeKey of orKeys.slice(0, 1)) {
+    // 1. OpenRouter Chat Completions with model-accurate image modalities (fast 8s timeout so Stage 2 never stalls behind proxy timeouts)
     const tryChatModel = async (
       modelSpec: { id: string; modalities: string[] }
     ): Promise<{ url: string; model: string }> => {
       const model = modelSpec.id;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 35000);
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
@@ -1627,10 +1649,10 @@ async function generateOpenRouterImage(
       }
     };
 
-    // 2. OpenRouter /images/generations endpoint
+    // 2. OpenRouter /images/generations endpoint (fast 8s timeout)
     const tryGenModel = async (model: string): Promise<{ url: string; model: string }> => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 35000);
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch('https://openrouter.ai/api/v1/images/generations', {
           method: 'POST',
@@ -1785,7 +1807,7 @@ async function resolveServerHighResImage(
             let timer: ReturnType<typeof setTimeout> | null = null;
             try {
               const timeoutPromise = new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new Error(`${geminiModel} timeout`)), 18000);
+                timer = setTimeout(() => reject(new Error(`${geminiModel} timeout`)), 8000);
               });
               const imageConfig: Record<string, any> = {
                 aspectRatio: validAspect,
@@ -1826,8 +1848,13 @@ async function resolveServerHighResImage(
     }
 
     if (aiTasks.length > 0) {
+      let stage1Deadline: ReturnType<typeof setTimeout> | null = null;
       try {
-        const winner = await Promise.any(aiTasks);
+        const deadlinePromise = new Promise<never>((_, reject) => {
+          stage1Deadline = setTimeout(() => reject(new Error('Stage 1 AI timeout')), 9000);
+        });
+        const winner = await Promise.race([Promise.any(aiTasks), deadlinePromise]);
+        if (stage1Deadline) clearTimeout(stage1Deadline);
         if (winner?.url && winner.url.startsWith('data:image/') && !winner.url.startsWith('data:image/svg+xml')) {
           return {
             url: winner.url,
@@ -1839,6 +1866,7 @@ async function resolveServerHighResImage(
           };
         }
       } catch {
+        if (stage1Deadline) clearTimeout(stage1Deadline);
         // Smoothly fall through to high-res AI Art & Real Image Kit below
       }
     }
@@ -1904,10 +1932,29 @@ async function resolveServerHighResImage(
       };
     }
   } catch {
-    // Try broad 2-word core subject search as final rescue
+    // Stage 3 Rescue Ladder: try simplified 2-word and 1-word core subject queries across Bing/Openverse/Wikimedia
     const { shortQuery } = extractCoreSearchSubject(cleanSubject);
-    if (shortQuery && shortQuery !== cleanSubject) {
-      const broadBing = await searchBingImageDataUrl(shortQuery, validAspect, offset + 1, style, generationMode);
+    const rescueKeywords = cleanSubject
+      .replace(/[^\w\s-]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+      .sort((a, b) => b.length - a.length);
+
+    const rescueCandidates = Array.from(
+      new Set(
+        [
+          shortQuery,
+          rescueKeywords.slice(0, 2).join(' '),
+          rescueKeywords[0],
+          `${rescueKeywords[0] || cleanSubject} photography`,
+        ]
+          .map((q) => (q || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    for (const rescueQuery of rescueCandidates) {
+      const broadBing = await searchBingImageDataUrl(rescueQuery, '1:1', offset + 1, 'photorealistic', 'real');
       if (broadBing) {
         return {
           url: broadBing,
@@ -1918,7 +1965,18 @@ async function resolveServerHighResImage(
           model: generationMode === 'ai' ? 'le-flou-ai-art-hd' : 'le-flou-real-photo-hd',
         };
       }
-      const broadWiki = await searchWikimediaCommonsDataUrl(shortQuery, offset + 1);
+      const broadOpenverse = await searchOpenverseDataUrl(rescueQuery, offset + 1);
+      if (broadOpenverse) {
+        return {
+          url: broadOpenverse,
+          enhancedPrompt,
+          cleanSubject,
+          style,
+          aspectRatio: validAspect,
+          model: 'le-flou-openverse-hd',
+        };
+      }
+      const broadWiki = await searchWikimediaCommonsDataUrl(rescueQuery, offset + 1);
       if (broadWiki) {
         return {
           url: broadWiki,

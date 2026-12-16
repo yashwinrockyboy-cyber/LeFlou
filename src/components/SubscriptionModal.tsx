@@ -361,7 +361,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Gift className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              <strong>SILVER ₹0 Plan Included:</strong> Free Base AI &amp; Chatbot · 10 AI Images/Day · 2 Documents/Day · 10 Forge Studio Uses/Day!
+              <strong>SILVER ₹0 Plan Included:</strong> Unlimited Free Chat &amp; Unlimited Free Image Studio · 2 Free Uses/Day on Docs, Forge, Logo &amp; All Other Tools!
             </span>
           </div>
           <span className="font-mono text-[11px] font-bold text-emerald-300 bg-emerald-900/60 px-2.5 py-0.5 rounded border border-emerald-500/30 shrink-0">
@@ -422,8 +422,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     {hasUnlimitedCredits(currentUser)
                       ? '∞ Unlimited Chat, Images, Docs & All Tools'
                       : currentUser.plan === 'Gold'
-                      ? '⚡ Free Chatbot · 100 Images/day · 100 Other/day'
-                      : '✨ Free Chatbot · 10 Images/day · 2 Docs · 10 Forge/day'}
+                      ? '⚡ Free Chat & Images · 100 Other Uses/day'
+                      : '✨ Free Chat & Images · 2 Free Uses/day on Other Tools'}
                   </strong>
                 </div>
               </div>
@@ -681,8 +681,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                           {isPlatinum
                             ? '👑 Unlimited Everything · All Tools'
                             : isGold
-                            ? '🔥 100 Images/day · 100 Other/day'
-                            : '✨ 10 Images · 2 Docs · 10 Forge/day'}
+                            ? '🔥 Free Chat & Images · 100 Other/day'
+                            : '✨ Free Chat & Images · 2 Other Uses/day'}
                         </div>
                       </div>
 

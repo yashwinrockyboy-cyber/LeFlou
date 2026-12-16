@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { NexaLogo } from './NexaLogo';
 import { playUiSound } from '../utils/audio';
+import { UserProfile } from '../types';
+import { checkDailyQuota, incrementDailyUsage } from '../utils/storage';
 
 export interface LanguageOption {
   code: string;
@@ -113,12 +115,18 @@ interface TranslatorStudioProps {
   themeMode?: 'dark' | 'light';
   soundEffects?: boolean;
   onSendToChat?: (translatedText: string) => void;
+  currentUser?: UserProfile;
+  onUsageChange?: () => void;
+  onOpenSubscription?: (reason?: string) => void;
 }
 
 export const TranslatorStudio: React.FC<TranslatorStudioProps> = ({
   themeMode = 'dark',
   soundEffects = true,
   onSendToChat,
+  currentUser,
+  onUsageChange,
+  onOpenSubscription,
 }) => {
   const isLight = themeMode === 'light';
 
@@ -178,6 +186,14 @@ export const TranslatorStudio: React.FC<TranslatorStudioProps> = ({
     const query = (textToTranslate ?? inputText).trim();
     if (!query) return;
 
+    const quota = checkDailyQuota(currentUser, 'forgeOther');
+    if (!quota.allowed) {
+      onOpenSubscription?.(
+        'Your 2 free daily uses for extra tools have been completed. Chat and Image Studio remain 100% free — upgrade to Gold or Platinum for unlimited Translator Studio.'
+      );
+      return;
+    }
+
     if (sourceLang === targetLang) {
       setTranslatedText(query);
       return;
@@ -217,6 +233,8 @@ export const TranslatorStudio: React.FC<TranslatorStudioProps> = ({
         ...prev.slice(0, 7),
       ]);
     } finally {
+      incrementDailyUsage('forgeOther');
+      onUsageChange?.();
       setIsTranslating(false);
       if (soundEffects) playUiSound('receive');
     }

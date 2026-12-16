@@ -108,12 +108,12 @@ export const SUBSCRIPTION_PLANS: PlanDetails[] = [
     priceRupees: 0,
     priceLabel: '₹0 FREE',
     badge: 'FREE FOREVER',
-    description: 'Base AI & free chatbot with daily images, document writing, and Forge Studio starter tools.',
+    description: 'Unlimited free AI Chat & Image Studio for everyone, plus 2 free daily uses on all other tools.',
     features: [
-      'Base AI & Chatbot FREE',
-      '10 AI Images / Day',
-      '2 Documents / Day',
-      '10 Forge Studio Uses / Day',
+      'Unlimited Free AI Chatbot',
+      'Unlimited Free Image Studio (AI & Real Photos)',
+      '2 Free Uses / Day on Docs, Forge, Logo & Other Tools',
+      'Zero Credit Cost on Chat & Image Generation',
     ],
   },
   {
@@ -125,11 +125,11 @@ export const SUBSCRIPTION_PLANS: PlanDetails[] = [
     priceRupees: 999,
     priceLabel: 'Rs. 999/year',
     badge: 'MOST POPULAR',
-    description: 'High-capacity yearly creator plan with free chatbot, 100 daily AI images & 100 daily studio tools.',
+    description: 'High-capacity yearly creator plan with unlimited free chat & images plus 100 daily studio tool uses.',
     features: [
-      'Free Pro AI Chatbot (Unlimited Chats)',
-      '100 AI Images / Day',
-      '100 Other Uses / Day (Docs, Code & Tools)',
+      'Unlimited Free Pro AI Chatbot',
+      'Unlimited Free AI Image Studio',
+      '100 Other Uses / Day (Docs, Forge, Logo, Voice & Tools)',
       'Priority Speed & Auto-Routing',
     ],
     isPopular: true,
@@ -295,10 +295,10 @@ export function getPlanCapabilities(
 
   if (plan === 'Gold' || plan === 'Pro') {
     return {
-      maxImages: 100,
+      maxImages: 999999,
       maxDocumentsPerDay: 100,
       maxForgeOtherPerDay: 100,
-      isUnlimitedImages: false,
+      isUnlimitedImages: true,
       isUnlimitedAll: false,
       canUseInterviewVoice: true,
       priceRupees: 999,
@@ -307,12 +307,12 @@ export function getPlanCapabilities(
     };
   }
 
-  // SILVER FREE default tier: ₹0 Base AI, Free Chatbot, 10 Images/Day, 2 Documents/Day, 10 Other Forge Studio/Day
+  // SILVER FREE default tier: ₹0 Unlimited Free Chat & Image Studio, 2 Free Uses/Day on all other tools
   return {
-    maxImages: 10,
+    maxImages: 999999,
     maxDocumentsPerDay: 2,
-    maxForgeOtherPerDay: 10,
-    isUnlimitedImages: false,
+    maxForgeOtherPerDay: 2,
+    isUnlimitedImages: true,
     isUnlimitedAll: false,
     canUseInterviewVoice: false,
     priceRupees: 0,
@@ -321,7 +321,7 @@ export function getPlanCapabilities(
   };
 }
 
-// --- DAILY QUOTA TRACKING (Silver: 10 img / 2 docs / 5 other | Gold: 100 / 100 | Platinum: Unlimited) ---
+// --- DAILY QUOTA TRACKING (Everyone: Unlimited Chat & Images | Silver/Guest: 2 other tools/day | Gold: 100/day | Platinum/VIP: Unlimited) ---
 const DAILY_USAGE_KEY = 'le_flou_daily_usage_v1';
 
 export type DailyQuotaKind = 'images' | 'documents' | 'forgeOther';
@@ -381,6 +381,13 @@ export function checkDailyQuota(
   user: UserProfile | undefined | null,
   kind: DailyQuotaKind
 ): { allowed: boolean; used: number; limit: number; unlimited: boolean } {
+  const usage = loadDailyUsage();
+
+  // Image Generation is 100% FREE & UNLIMITED for everyone (guests, Silver, Gold, Platinum, VIP)
+  if (kind === 'images') {
+    return { allowed: true, used: usage.images || 0, limit: 999999, unlimited: true };
+  }
+
   const isVip = isFreeVipEmail(user?.email);
   if (isVip || hasUnlimitedCredits(user)) {
     return { allowed: true, used: 0, limit: 999999, unlimited: true };
@@ -390,23 +397,26 @@ export function checkDailyQuota(
   if (caps.isUnlimitedAll) {
     return { allowed: true, used: 0, limit: 999999, unlimited: true };
   }
-  const usage = loadDailyUsage();
-  const limit = isGuest
-    ? kind === 'images'
-      ? 2
-      : kind === 'documents'
-      ? 1
-      : 2
-    : kind === 'images'
-    ? caps.maxImages
-    : kind === 'documents'
-    ? caps.maxDocumentsPerDay
-    : caps.maxForgeOtherPerDay;
-  const used = usage[kind] || 0;
+
+  // Paid Gold/Pro users get 100 uses/day on non-chat/non-image tools
+  if (!isGuest && (user?.plan === 'Gold' || user?.plan === 'Pro')) {
+    const limit = kind === 'documents' ? caps.maxDocumentsPerDay : caps.maxForgeOtherPerDay;
+    const used = usage[kind] || 0;
+    return {
+      allowed: used < limit,
+      used,
+      limit,
+      unlimited: false,
+    };
+  }
+
+  // Guest & normal Silver free users: strictly 2 free uses/day across all other tools (Docs, Forge, Logo, Translator, Voice, etc.)
+  const totalOtherUsed = (usage.documents || 0) + (usage.forgeOther || 0);
+  const freeOtherLimit = 2;
   return {
-    allowed: used < limit,
-    used,
-    limit,
+    allowed: totalOtherUsed < freeOtherLimit,
+    used: totalOtherUsed,
+    limit: freeOtherLimit,
     unlimited: false,
   };
 }
@@ -462,25 +472,21 @@ export function getFreeTimeStatus(user: UserProfile | undefined | null): FreeTim
     };
   }
 
-  const imgQ = checkDailyQuota(user, 'images');
+  const usage = loadDailyUsage();
   const forgeQ = checkDailyQuota(user, 'forgeOther');
   const docQ = checkDailyQuota(user, 'documents');
-  const creditsDepleted = typeof user?.credits === 'number' && user.credits <= 0;
+  const totalOtherUsed = (usage.documents || 0) + (usage.forgeOther || 0);
+  const freeOtherLimit = 2;
 
-  const isImageLocked = isExpiredPaid || creditsDepleted || !imgQ.allowed;
-  const isForgeLocked = isExpiredPaid || creditsDepleted || (!forgeQ.allowed && !docQ.allowed);
-  const isStudioLocked =
-    isExpiredPaid ||
-    creditsDepleted ||
-    (isGuest
-      ? !imgQ.allowed || !forgeQ.allowed
-      : !imgQ.allowed && !forgeQ.allowed);
+  // Chat & Image Generation are ALWAYS 100% FREE & UNLOCKED for everyone
+  const isImageLocked = false;
+  const isOtherToolsLocked = isExpiredPaid || totalOtherUsed >= freeOtherLimit || !forgeQ.allowed || !docQ.allowed;
+  const isForgeLocked = isOtherToolsLocked;
+  const isStudioLocked = isOtherToolsLocked;
 
   const reason = isExpiredPaid
-    ? 'Your subscription period has ended. Chat remains open for free — upgrade anytime to unlock Image Studio and Forge tools again.'
-    : isGuest
-    ? 'Your free guest studio time has been completed. You can continue chatting for free, or sign in / upgrade to unlock more images and studio tools.'
-    : 'Your free daily studio time has been completed. You can continue chatting for free anytime, or upgrade to Gold or Platinum for expanded studio access.';
+    ? 'Your subscription period has ended. Chat and Image Studio remain 100% free — upgrade anytime to unlock unlimited Forge Studio, Documents, Logo Maker, and all Pro tools.'
+    : 'Your 2 free daily uses for extra tools have been completed. Chat and Image Studio remain 100% free forever — upgrade to Gold or Platinum to unlock unlimited Forge Studio, Documents, Logo Maker, Translator, and Voice Mode.';
 
   return {
     isVipOrPaid: false,
@@ -488,12 +494,12 @@ export function getFreeTimeStatus(user: UserProfile | undefined | null): FreeTim
     isImageLocked,
     isForgeLocked,
     isStudioLocked,
-    imagesUsed: imgQ.used,
-    imagesLimit: imgQ.limit,
-    forgeUsed: forgeQ.used,
-    forgeLimit: forgeQ.limit,
-    docsUsed: docQ.used,
-    docsLimit: docQ.limit,
+    imagesUsed: usage.images || 0,
+    imagesLimit: 999999,
+    forgeUsed: totalOtherUsed,
+    forgeLimit: freeOtherLimit,
+    docsUsed: totalOtherUsed,
+    docsLimit: freeOtherLimit,
     reason,
   };
 }
